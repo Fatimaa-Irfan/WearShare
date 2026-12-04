@@ -65,7 +65,9 @@ class ClothingItem {
         ? rawFee
         : (num.tryParse(rawFee?.toString() ?? '') ?? 0);
 
-    String location = (json['distanceText'] ?? '').toString();
+    // Backend sends "2.1 km away" in `location` when lat/lng are given,
+    // otherwise the city name. Older responses may use `distanceText`.
+    String location = (json['location'] ?? json['distanceText'] ?? '').toString();
     if (location.isEmpty) location = (json['city'] ?? '').toString();
 
     final firstImage = images.isNotEmpty ? images.first.toString() : null;
