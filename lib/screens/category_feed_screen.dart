@@ -8,8 +8,10 @@ import '../widgets/clothing_card.dart';
 import 'item_details_screen.dart';
 
 /* ============================================================
-   CATEGORY FEED
+   CATEGORY FEED (Swap / Borrow / Donate lists)
 ============================================================ */
+
+enum SortOption { newest, priceLow, priceHigh, nearest }
 
 class CategoryFeedScreen extends StatefulWidget {
   final String title;
@@ -29,9 +31,11 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
   final searchController = TextEditingController();
   Timer? _debounce;
 
-  List<ClothingItem> feedItems = [];
+  List<ClothingItem> items = [];
   bool loading = true;
   String? error;
+
+  SortOption sort = SortOption.newest;
 
   @override
   void initState() {
@@ -58,7 +62,7 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
         search: searchController.text,
       );
       if (!mounted) return;
-      setState(() => feedItems = data);
+      setState(() => items = data);
     } catch (e) {
       if (!mounted) return;
       setState(() => error = ApiService.errorText(e));
@@ -69,10 +73,83 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
 
   void onSearchChanged(String _) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), load);
+    _debounce = Timer(const Duration(milliseconds: 400), () => load());
   }
 
-  Widget buildBody() {
+  // Price text like "Rs. 1,500" or "Free" -> number for sorting
+  num _priceValue(ClothingItem item) => item.fee;
+
+  List<ClothingItem> get sortedItems {
+    final list = [...items];
+    switch (sort) {
+      case SortOption.newest:
+      // Backend already returns newest first, keep order
+        break;
+      case SortOption.priceLow:
+        list.sort((a, b) => _priceValue(a).compareTo(_priceValue(b)));
+        break;
+      case SortOption.priceHigh:
+        list.sort((a, b) => _priceValue(b).compareTo(_priceValue(a)));
+        break;
+      case SortOption.nearest:
+      // Backend sorts by distance when lat/lng are sent; keep server order
+        break;
+    }
+    return list;
+  }
+
+  String _sortLabel(SortOption o) {
+    switch (o) {
+      case SortOption.newest:
+        return 'Newest first';
+      case SortOption.priceLow:
+        return 'Price: low to high';
+      case SortOption.priceHigh:
+        return 'Price: high to low';
+      case SortOption.nearest:
+        return 'Nearest first';
+    }
+  }
+
+  void showSortSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFFF4EEE5),
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 5, 20, 25),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Sort by',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                for (final option in SortOption.values)
+                  RadioListTile<SortOption>(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(_sortLabel(option)),
+                    value: option,
+                    groupValue: sort,
+                    onChanged: (v) {
+                      if (v == null) return;
+                      setState(() => sort = v);
+                      Navigator.pop(sheetContext);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _body() {
     if (loading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -97,7 +174,9 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
       );
     }
 
-    if (feedItems.isEmpty) {
+    final list = sortedItems;
+
+    if (list.isEmpty) {
       return const Center(
         child: Text(
           'No items found.',
@@ -106,28 +185,32 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
       );
     }
 
-    return GridView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: feedItems.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 16,
-        childAspectRatio: .70,
+    return RefreshIndicator(
+      onRefresh: load,
+      child: GridView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: list.length,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 16,
+          childAspectRatio: .70,
+        ),
+        itemBuilder: (_, index) {
+          final item = list[index];
+          return ClothingCard(
+            item: item,
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ItemDetailsScreen(item: item),
+                ),
+              );
+            },
+          );
+        },
       ),
-      itemBuilder: (_, index) {
-        return ClothingCard(
-          item: feedItems[index],
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ItemDetailsScreen(item: feedItems[index]),
-              ),
-            );
-          },
-        );
-      },
     );
   }
 
@@ -158,13 +241,13 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
                 ),
                 const SizedBox(width: 10),
                 IconButton(
-                  onPressed: () {},
+                  onPressed: showSortSheet,
                   icon: const Icon(Icons.sort),
                 ),
               ],
             ),
           ),
-          Expanded(child: buildBody()),
+          Expanded(child: _body()),
         ],
       ),
     );
