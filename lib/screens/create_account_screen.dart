@@ -6,6 +6,7 @@ import '../widgets/app_text_field.dart';
 import '../widgets/logo.dart';
 import 'location_screen.dart';
 import 'login_screen.dart';
+import 'verify_email_screen.dart';
 
 /* ============================================================
    CREATE ACCOUNT
@@ -65,7 +66,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const LocationScreen()),
+        MaterialPageRoute(builder: (_) => VerifyEmailScreen(email: email)),
       );
     } catch (e) {
       if (!mounted) return;
