@@ -8,6 +8,11 @@ class RequestModel {
   final num fee;
   final String offeredTitle;
   final String offeredImage;
+  final String occasion;
+  final String preferredColor;
+  final String requiredSize;
+  final String address;
+  final String notes;
   final bool received;
 
   const RequestModel({
@@ -21,6 +26,11 @@ class RequestModel {
     required this.offeredTitle,
     required this.offeredImage,
     required this.received,
+    this.occasion = '',
+    this.preferredColor = '',
+    this.requiredSize = '',
+    this.address = '',
+    this.notes = '',
   });
 
   static String? _firstImage(dynamic value) {
@@ -75,6 +85,11 @@ class RequestModel {
       offeredTitle: offeredTitle,
       offeredImage: offeredImage,
       received: received,
+      occasion: (json['occasion'] ?? '').toString(),
+      preferredColor: (json['preferredColor'] ?? '').toString(),
+      requiredSize: (json['requiredSize'] ?? '').toString(),
+      address: (json['address'] ?? '').toString(),
+      notes: (json['notes'] ?? '').toString(),
     );
   }
 }
