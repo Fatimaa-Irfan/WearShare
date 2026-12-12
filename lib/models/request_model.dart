@@ -5,7 +5,12 @@ class RequestModel {
   final String itemImage;
   final String type;
   final String status;
-  final num fee;
+  final num fee; // borrow: rent (paid to owner)
+  final num requestFee; // swap: request fee charged to requester
+  final num securityAmount;
+  final num nonRefundableAmount;
+  final num refundableAmount;
+  final String refundStatus;
   final String offeredTitle;
   final String offeredImage;
   final String occasion;
@@ -26,6 +31,11 @@ class RequestModel {
     required this.offeredTitle,
     required this.offeredImage,
     required this.received,
+    this.requestFee = 0,
+    this.securityAmount = 0,
+    this.nonRefundableAmount = 0,
+    this.refundableAmount = 0,
+    this.refundStatus = 'none',
     this.occasion = '',
     this.preferredColor = '',
     this.requiredSize = '',
@@ -40,6 +50,9 @@ class RequestModel {
     }
     return null;
   }
+
+  static num _num(dynamic v) =>
+      v is num ? v : (num.tryParse(v?.toString() ?? '') ?? 0);
 
   factory RequestModel.fromJson(
       Map<String, dynamic> json, {
@@ -59,7 +72,6 @@ class RequestModel {
       itemImage = _firstImage(itemData['images']) ?? '';
     }
 
-    // Swap offer: uploaded photo first, otherwise the offered item's photo
     String offeredTitle = '';
     String offeredImage = (json['exchangeImage'] ?? '').toString();
     if (exchangeData is Map) {
@@ -69,11 +81,6 @@ class RequestModel {
       }
     }
 
-    final rawFee = json['fee'];
-    final fee = rawFee is num
-        ? rawFee
-        : (num.tryParse(rawFee?.toString() ?? '') ?? 0);
-
     return RequestModel(
       id: (json['_id'] ?? json['id'] ?? '').toString(),
       name: name,
@@ -81,7 +88,12 @@ class RequestModel {
       itemImage: itemImage,
       type: (json['type'] ?? '').toString(),
       status: (json['status'] ?? '').toString(),
-      fee: fee,
+      fee: _num(json['fee']),
+      requestFee: _num(json['requestFee']),
+      securityAmount: _num(json['securityAmount']),
+      nonRefundableAmount: _num(json['nonRefundableAmount']),
+      refundableAmount: _num(json['refundableAmount']),
+      refundStatus: (json['refundStatus'] ?? 'none').toString(),
       offeredTitle: offeredTitle,
       offeredImage: offeredImage,
       received: received,
