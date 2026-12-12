@@ -7,8 +7,7 @@ import '../services/api_service.dart';
 import '../widgets/app_button.dart';
 import '../widgets/clothing_card.dart';
 import 'item_details_screen.dart';
-
-/* ============================================================
+import '../fee_rules.dart';/* ============================================================
    EXPLORE
 ============================================================ */
 
@@ -30,16 +29,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   String? selectedCategory;
   String? selectedSize;
 
-  static const categories = [
-    'Dresses',
-    'Shirts',
-    'Jackets',
-    'Coats',
-    'Skirts',
-    'Pants',
-    'Shoes',
-    'Accessories',
-  ];
+  static final List<String> categories = categoryRules.keys.toList();
 
   static const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 
