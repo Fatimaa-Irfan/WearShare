@@ -4,10 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../fee_rules.dart';import '../models/clothing_item.dart';
+import '../fee_rules.dart';
 import '../services/api_service.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_text_field.dart';
+import '../models/clothing_item.dart';
 
 /* ============================================================
    ADD ITEM
@@ -128,6 +129,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
   }
 
   Future<void> publish() async {
+    // 1. Form validation
     if (titleController.text.trim().isEmpty) {
       showMessage('Please enter an item title.');
       return;
@@ -162,9 +164,38 @@ class _AddItemScreenState extends State<AddItemScreen> {
       return;
     }
 
+    // 2. Listing fee must be paid before the item is saved
+    final fee = listingFeeFor(category);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Listing fee'),
+        content: Text(
+          'To list this item you must pay a listing fee of ${formatRs(fee)}.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Pay & Publish'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
     setState(() => loading = true);
 
     try {
+      // 3. Create and confirm the listing payment
+      final paymentId = await ApiService.createListingPayment(
+        category: category,
+      );
+
+      // 4. Save the item, linked to the paid listing fee
       final res = await ApiService.createItem(
         title: titleController.text.trim(),
         description: descriptionController.text.trim(),
@@ -175,6 +206,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
         donate: donate,
         borrowingFee: borrow ? feeController.text.trim() : '0',
         itemValue: value,
+        paymentId: paymentId,
         imagePaths: imagePaths,
         latitude: latitude!,
         longitude: longitude!,
@@ -191,7 +223,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
           content: Text(
             listingFee is num
                 ? 'Your item has been added.\n'
-                'Listing fee charged: ${formatRs(listingFee)}'
+                'Listing fee paid: ${formatRs(listingFee)}'
                 : 'Your item has been added to WearShare.',
           ),
           actions: [
@@ -357,7 +389,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
             ),
             const SizedBox(height: 25),
             AppButton(
-              text: loading ? 'Publishing...' : 'Publish Item',
+              text: loading ? 'Processing...' : 'Publish Item',
               onPressed: loading ? null : publish,
             ),
           ],
