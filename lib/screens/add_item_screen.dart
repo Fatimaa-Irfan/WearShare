@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../fee_rules.dart';import '../models/clothing_item.dart';
 import '../services/api_service.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_text_field.dart';
@@ -20,6 +21,8 @@ class AddItemScreen extends StatefulWidget {
 }
 
 class _AddItemScreenState extends State<AddItemScreen> {
+  static const _sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+
   bool swap = true;
   bool borrow = false;
   bool donate = false;
@@ -28,13 +31,13 @@ class _AddItemScreenState extends State<AddItemScreen> {
   final titleController = TextEditingController();
   final descriptionController = TextEditingController();
   final feeController = TextEditingController();
+  final itemValueController = TextEditingController();
 
-  String category = 'Dresses';
+  String category = 'Party Wear';
   String size = 'M';
 
   List<String> imagePaths = [];
 
-  // Location of the item. Null until the device location is fetched.
   double? latitude;
   double? longitude;
 
@@ -49,7 +52,14 @@ class _AddItemScreenState extends State<AddItemScreen> {
     titleController.dispose();
     descriptionController.dispose();
     feeController.dispose();
+    itemValueController.dispose();
     super.dispose();
+  }
+
+  void showMessage(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
   }
 
   Future<void> getLocation() async {
@@ -79,12 +89,6 @@ class _AddItemScreenState extends State<AddItemScreen> {
     });
   }
 
-  void showMessage(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text)),
-    );
-  }
-
   Future<void> pickPhotos() async {
     try {
       final picked = await ImagePicker().pickMultiImage(imageQuality: 80);
@@ -101,14 +105,26 @@ class _AddItemScreenState extends State<AddItemScreen> {
     titleController.clear();
     descriptionController.clear();
     feeController.clear();
+    itemValueController.clear();
     setState(() {
       swap = true;
       borrow = false;
       donate = false;
-      category = 'Dresses';
+      category = 'Party Wear';
       size = 'M';
       imagePaths = [];
     });
+  }
+
+  // Digits only. Commas are removed (10,000 becomes 10000).
+  int? get _parsedValue =>
+      int.tryParse(itemValueController.text.trim().replaceAll(',', ''));
+
+  String get valueHint {
+    final rule = categoryRules[category];
+    if (rule == null) return '';
+    return 'Allowed value: ${formatRs(rule.min)} to ${formatRs(rule.max)}\n'
+        'Listing fee ($listingPercent%): ${formatRs(listingFeeFor(category))}';
   }
 
   Future<void> publish() async {
@@ -127,6 +143,20 @@ class _AddItemScreenState extends State<AddItemScreen> {
       return;
     }
 
+    final value = _parsedValue;
+    final rule = categoryRules[category];
+    if (value == null) {
+      showMessage('Please enter the item value.');
+      return;
+    }
+    if (rule != null && (value < rule.min || value > rule.max)) {
+      showMessage(
+        'Value for $category must be between '
+            '${formatRs(rule.min)} and ${formatRs(rule.max)}.',
+      );
+      return;
+    }
+
     if (latitude == null || longitude == null) {
       showMessage('Location is required. Please tap "Use my location".');
       return;
@@ -135,7 +165,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
     setState(() => loading = true);
 
     try {
-      await ApiService.createItem(
+      final res = await ApiService.createItem(
         title: titleController.text.trim(),
         description: descriptionController.text.trim(),
         category: category,
@@ -144,23 +174,29 @@ class _AddItemScreenState extends State<AddItemScreen> {
         borrow: borrow,
         donate: donate,
         borrowingFee: borrow ? feeController.text.trim() : '0',
+        itemValue: value,
         imagePaths: imagePaths,
         latitude: latitude!,
         longitude: longitude!,
       );
 
+      final listingFee = res is Map ? res['listingFee'] : null;
+
       if (!mounted) return;
 
       await showDialog(
         context: context,
-        builder: (_) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           title: const Text('Item Published'),
-          content: const Text(
-            'Your clothing item has been added to WearShare.',
+          content: Text(
+            listingFee is num
+                ? 'Your item has been added.\n'
+                'Listing fee charged: ${formatRs(listingFee)}'
+                : 'Your item has been added to WearShare.',
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Done'),
             ),
           ],
@@ -193,10 +229,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
           children: [
             const Text(
               'Add Photos',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-              ),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 12),
             Row(
@@ -206,9 +239,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                   child: GestureDetector(
                     onTap: pickPhotos,
                     child: Container(
-                      margin: EdgeInsets.only(
-                        right: index == 2 ? 0 : 10,
-                      ),
+                      margin: EdgeInsets.only(right: index == 2 ? 0 : 10),
                       height: 120,
                       clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
@@ -246,43 +277,35 @@ class _AddItemScreenState extends State<AddItemScreen> {
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: category,
-              decoration: const InputDecoration(
-                labelText: 'Category',
-              ),
-              items: [
-                'Dresses',
-                'Shirts',
-                'Jackets',
-                'Coats',
-                'Skirts',
-                'Pants',
-                'Shoes',
-                'Accessories',
-              ]
-                  .map(
-                    (x) => DropdownMenuItem(
-                  value: x,
-                  child: Text(x),
-                ),
-              )
+              decoration: const InputDecoration(labelText: 'Category'),
+              items: categoryRules.keys
+                  .map((x) => DropdownMenuItem(value: x, child: Text(x)))
                   .toList(),
               onChanged: (v) {
                 setState(() => category = v ?? category);
               },
             ),
             const SizedBox(height: 14),
+            AppTextField(
+              controller: itemValueController,
+              label: 'Item value (Rs.)',
+              icon: Icons.sell_outlined,
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: Text(
+                valueHint,
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ),
+            const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: size,
-              decoration: const InputDecoration(
-                labelText: 'Size',
-              ),
-              items: ['XS', 'S', 'M', 'L', 'XL', 'XXL']
-                  .map(
-                    (x) => DropdownMenuItem(
-                  value: x,
-                  child: Text(x),
-                ),
-              )
+              decoration: const InputDecoration(labelText: 'Size'),
+              items: _sizes
+                  .map((x) => DropdownMenuItem(value: x, child: Text(x)))
                   .toList(),
               onChanged: (v) {
                 setState(() => size = v ?? size);
@@ -291,10 +314,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
             const SizedBox(height: 22),
             const Text(
               'Available For',
-              style: TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-              ),
+              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 8),
             SwitchListTile(
@@ -322,7 +342,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
               const SizedBox(height: 10),
               AppTextField(
                 controller: feeController,
-                label: 'Borrowing Fee',
+                label: 'Borrowing Fee (rent per borrow)',
                 icon: Icons.payments_outlined,
                 keyboardType: TextInputType.number,
               ),
